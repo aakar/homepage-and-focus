@@ -24,7 +24,7 @@ body.mf-on {
   --mf-card-bg: rgba(255, 255, 255, .09);
   --mf-card-border: rgba(255, 255, 255, .14);
   /* Version shown in the bottom stamp; keep in step with VERSION in custom.js */
-  --mf-css-version: "18";
+  --mf-css-version: "19";
   /* Phones: the page starts this far above the visible area and is parked scrolled down by it, so the photo
      also runs under the status area (custom.js parks the scroll; keep TOP_OFFSET there in step). */
   --mf-top: 0px;
@@ -450,6 +450,49 @@ body.mf-dash .resource-usage { background: rgba(255,255,255,.2) !important; }
   body.mf-app .mf-tr { top: calc(8px + env(safe-area-inset-top, 0px) + var(--mf-app-extra)); }
   body.mf-app #mf-wx-card { top: calc(62px + var(--mf-app-extra)); }
   body.mf-app #page_wrapper { padding-top: calc(env(safe-area-inset-top, 0px) + var(--mf-app-extra)); }
+}
+
+/* ---------- Roomy screens: tablets, foldables, dual-screen phones (wide AND tall touch screens) ----------
+   Same query as ROOMY_MQ in custom.js. The phone tricks above (photo layers that run past the viewport,
+   a page parked scrolled by --mf-top, a dashboard scroller sized by Homepage) misbehave here:
+   - the oversized absolute layers make the page wider than the screen, so iOS zooms out and the
+     dashboard ends up off-center, with an undimmed sliver at the edge;
+   - the parked scroll pushed fixed controls around and left a stale offset after rotating;
+   - the dashboard scrolled inside a frame that was narrower and shorter than the screen.
+   So here nothing scrolls except one full-screen dashboard scroller, and the photo layers are fixed. */
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
+  body.mf-on { --mf-top: 0px; }
+  html { height: 100%; overflow: hidden; overscroll-behavior: none; transition: background-color 400ms ease; }
+  body.mf-on { height: 100%; overflow: hidden; }
+
+  /* Photo + vignette: fixed to the screen, a little oversized so the dashboard blur has no soft edge. */
+  body.mf-on #mf-bg { position: fixed; inset: -24px; height: auto; transform-origin: 50% 50%; }
+  body.mf-on #mf-shade {
+    position: fixed; inset: 0; height: auto;
+    background-image: linear-gradient(to bottom, rgba(0,0,0,.28), rgba(0,0,0,0) 22%, rgba(0,0,0,0) 72%, rgba(0,0,0,.32));
+  }
+
+  /* Dashboard: the scroller is the whole screen (edge to edge), and Homepage's centered container
+     scrolls inside it, so a swipe anywhere scrolls and the scrollbar sits at the screen edge. */
+  body.mf-on #page_wrapper {
+    position: fixed !important; inset: 0 !important; margin: 0 !important;
+    width: auto !important; height: auto !important; max-width: none !important; overflow: hidden !important;
+  }
+  body.mf-on #inner_wrapper {
+    position: absolute !important; inset: 0 !important; margin: 0 !important;
+    width: auto !important; height: auto !important; max-width: none !important;
+    overflow: hidden !important;
+  }
+  body.mf-dash #inner_wrapper {
+    overflow-x: hidden !important; overflow-y: auto !important;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  /* keep the last cards clear of the view toggle */
+  body.mf-dash #inner_wrapper > .container { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  body.mf-dash #footer { padding-right: 0; }
+
+  /* Foldable portrait is "phone-width" for the layout rules above, but the quote can use the room */
+  #mf-quote-text { font-size: clamp(16px, 2.4vw, 19px); }
 }
 
 /* Very short viewports (landscape phones, or tall chrome eating the height) */
