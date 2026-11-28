@@ -264,7 +264,15 @@
   // Let the photo run under the notch / side rails (iOS letterboxes the page
   // with the page background otherwise). The CSS pads content with env(safe-area-inset-*).
   // The meta is swapped for a fresh element, which makes Safari re-read it after load.
-  var TOP_OFFSET = (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) ? 80 : 0;
+  // Tablets, foldables and dual-screen phones (wide AND tall touch screens) get a simpler layout in
+  // custom.css: fixed photo layers, a full-screen dashboard scroller and no parked scroll. Keep this
+  // query identical to the "roomy" @media block in custom.css.
+  var ROOMY_MQ = window.matchMedia ? window.matchMedia("(min-width: 600px) and (min-height: 600px) and (pointer: coarse)") : { matches: false };
+  var PHONE_MQ = window.matchMedia ? window.matchMedia("(max-width: 720px)") : { matches: false };
+  function isRoomy() { return !!ROOMY_MQ.matches; }
+  // Read live, not once at load: rotating or resizing across 720px used to leave the page parked at the
+  // old offset, which pushed the whole layout up (or down) by 80px.
+  function topOffset() { return (!isRoomy() && PHONE_MQ.matches) ? 80 : 0; }
   // Home-screen app: iOS 27 blurs the top edge, so custom.css moves the top controls down (--mf-app-extra).
   if ((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone) document.body.classList.add("mf-app");
   var vp = document.querySelector('meta[name="viewport"]');
@@ -286,7 +294,7 @@
 
   // Version stamp (bottom center, faint) so you can tell which copies of the files a device loaded.
   // Bump VERSION here and in custom.css (--mf-css-version) on every change.
-  var VERSION = "18";
+  var VERSION = "19";
   // Re-request the stylesheet with the version in the URL to get past a stale cached copy.
   var cssBust = document.createElement("link");
   cssBust.rel = "stylesheet";
@@ -306,21 +314,24 @@
     var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone;
     stamp.textContent = "js " + VERSION + " \u00b7 css " + (cssV || "?") + " \u00b7 " +
       window.innerWidth + "x" + window.innerHeight + " of " + window.screen.width + "x" + window.screen.height +
-      " \u00b7 inset " + sa + " \u00b7 y" + Math.round(window.scrollY) + " \u00b7 " + (standalone ? "app" : "safari");
+      " \u00b7 inset " + sa + " \u00b7 y" + Math.round(window.scrollY) + " \u00b7 " + (standalone ? "app" : "safari") +
+      " \u00b7 " + (isRoomy() ? "roomy" : "phone");
   }
   showVersion();
   cssBust.addEventListener("load", showVersion);
   window.addEventListener("resize", showVersion);
-  // The photo makes the document taller than the viewport. On phones it also starts TOP_OFFSET above the
+  // The photo makes the document taller than the viewport. On phones it also starts topOffset() above the
   // visible area (custom.css --mf-top), and the page is parked scrolled down by that much, so the photo
-  // runs under the status area. Keep this in step with --mf-top in custom.css.
+  // runs under the status area. Keep this in step with --mf-top in custom.css (0 on roomy screens).
   function park() {
-    if (Math.abs(window.scrollY - TOP_OFFSET) > 1 || window.scrollX) window.scrollTo(0, TOP_OFFSET);
+    var off = topOffset();
+    if (Math.abs(window.scrollY - off) > 1 || window.scrollX) window.scrollTo(0, off);
   }
   park();
   setTimeout(park, 300);
   window.addEventListener("pageshow", park);
   window.addEventListener("resize", park);
+  window.addEventListener("orientationchange", function () { setTimeout(park, 150); });
   window.addEventListener("scroll", function () { park(); showVersion(); }, { passive: true });
 
   // ---------- photo under the browser chrome ----------
@@ -330,11 +341,12 @@
   function edgeColors(img) {
     try {
       var vw = window.innerWidth, vh = window.innerHeight;
-      // Focus view: #mf-bg is the viewport plus the part that runs under the bottom bar (see
-      // custom.css), cover-fitted and centered. The extra height is approximate.
-      var H = vh + 260 + TOP_OFFSET; // box height: viewport + ~260 below + TOP_OFFSET above (approx.)
+      // Phones: #mf-bg is the viewport plus the part that runs under the bottom bar (see custom.css),
+      // cover-fitted and centered. The extra height is approximate. Roomy screens: just the viewport.
+      var off = topOffset();
+      var H = vh + (isRoomy() ? 0 : 260) + off; // box height: viewport + ~260 below + offset above (approx.)
       var k = Math.max(vw / img.naturalWidth, H / img.naturalHeight);
-      var sw = vw / k, sh = vh / k, sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - H / k) / 2 + TOP_OFFSET / k;
+      var sw = vw / k, sh = vh / k, sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - H / k) / 2 + off / k;
       var c = document.createElement("canvas");
       c.width = 64; c.height = 64;
       var g = c.getContext("2d");
@@ -342,23 +354,57 @@
       var avg = function (x, y, w, h) {
         var d = g.getImageData(x, y, w, h).data, r = 0, gr = 0, b = 0, n = d.length / 4;
         for (var i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
-        return "rgb(" + Math.round(r / n) + "," + Math.round(gr / n) + "," + Math.round(b / n) + ")";
+        return [Math.round(r / n), Math.round(gr / n), Math.round(b / n)];
       };
-      return { bottom: avg(0, 60, 64, 4), right: avg(60, 0, 4, 64) };
+      return { top: avg(0, 0, 64, 4), bottom: avg(0, 60, 64, 4), right: avg(60, 0, 4, 64) };
     } catch (e) { return null; }
+  }
+  function rgbCss(c) { return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; }
+  function mixRgb(c, over, a) { return [0, 1, 2].map(function (i) { return Math.round(c[i] * (1 - a) + over[i] * a); }); }
+
+  // The strips the OS draws outside the page (status area on top in portrait, a side rail in landscape)
+  // are filled with the html background color. On phones that's the photo's right-edge average, as before.
+  // On roomy screens it follows what is actually next to the strip: the top edge in portrait, the right
+  // edge in landscape, with the vignette (and on the dashboard, the dim layer) mixed in, so there's no seam.
+  var photoImg = null, photoEdges = null;
+  function applyChrome() {
+    if (!photoEdges) return;
+    var rootBg, themeBg;
+    if (isRoomy()) {
+      var landscape = window.innerWidth > window.innerHeight;
+      var c = landscape ? photoEdges.right : photoEdges.top;
+      if (document.body.classList.contains("mf-dash")) c = mixRgb(c, [12, 18, 26], 0.48);
+      c = mixRgb(c, [0, 0, 0], landscape ? 0.08 : 0.28);
+      rootBg = themeBg = rgbCss(c);
+    } else {
+      rootBg = rgbCss(photoEdges.right);
+      themeBg = rgbCss(photoEdges.bottom);
+    }
+    root.style.backgroundColor = rootBg;
+    var tc = document.querySelector('meta[name="theme-color"]');
+    if (!tc) { tc = document.createElement("meta"); tc.name = "theme-color"; document.head.appendChild(tc); }
+    tc.setAttribute("content", themeBg);
+  }
+  function refreshChrome() {
+    if (!photoImg) return;
+    photoEdges = edgeColors(photoImg);
+    applyChrome();
   }
   function paintRoot(url, img) {
     root.style.backgroundImage = 'url("' + url + '")';
     root.style.backgroundSize = "cover";
     root.style.backgroundPosition = "center";
     root.style.backgroundRepeat = "no-repeat";
-    var edges = edgeColors(img);
-    if (!edges) return;
-    root.style.backgroundColor = edges.right;
-    var tc = document.querySelector('meta[name="theme-color"]');
-    if (!tc) { tc = document.createElement("meta"); tc.name = "theme-color"; document.head.appendChild(tc); }
-    tc.setAttribute("content", edges.bottom);
+    photoImg = img;
+    refreshChrome();
   }
+  // Rotating or resizing changes which part of the photo sits next to the strips; the view change
+  // (focus <-> dashboard) changes how dark it is.
+  var chromeTimer = null;
+  function scheduleChrome() { clearTimeout(chromeTimer); chromeTimer = setTimeout(refreshChrome, 150); }
+  window.addEventListener("resize", scheduleChrome);
+  window.addEventListener("orientationchange", scheduleChrome);
+  new MutationObserver(applyChrome).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
   // ---------- daily photo + quote ----------
   var currentDay = null;
