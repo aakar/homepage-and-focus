@@ -267,7 +267,9 @@
   // Tablets, foldables and dual-screen phones (wide AND tall touch screens) get a simpler layout in
   // custom.css: fixed photo layers, a full-screen dashboard scroller and no parked scroll. Keep this
   // query identical to the "roomy" @media block in custom.css.
-  var ROOMY_MQ = window.matchMedia ? window.matchMedia("(min-width: 600px) and (min-height: 600px) and (pointer: coarse)") : { matches: false };
+  // any-pointer, not pointer: with a trackpad or keyboard attached the primary pointer turns "fine",
+  // which used to drop a foldable in landscape back to the phone layout.
+  var ROOMY_MQ = window.matchMedia ? window.matchMedia("(min-width: 600px) and (min-height: 600px) and (any-pointer: coarse)") : { matches: false };
   var PHONE_MQ = window.matchMedia ? window.matchMedia("(max-width: 720px)") : { matches: false };
   function isRoomy() { return !!ROOMY_MQ.matches; }
   // Read live, not once at load: rotating or resizing across 720px used to leave the page parked at the
@@ -294,7 +296,7 @@
 
   // Version stamp (bottom center, faint) so you can tell which copies of the files a device loaded.
   // Bump VERSION here and in custom.css (--mf-css-version) on every change.
-  var VERSION = "19";
+  var VERSION = "20";
   // Re-request the stylesheet with the version in the URL to get past a stale cached copy.
   var cssBust = document.createElement("link");
   cssBust.rel = "stylesheet";
@@ -356,7 +358,7 @@
         for (var i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
         return [Math.round(r / n), Math.round(gr / n), Math.round(b / n)];
       };
-      return { top: avg(0, 0, 64, 4), bottom: avg(0, 60, 64, 4), right: avg(60, 0, 4, 64) };
+      return { top: avg(0, 0, 64, 4), bottom: avg(0, 60, 64, 4), right: avg(60, 0, 4, 64), left: avg(0, 0, 4, 64) };
     } catch (e) { return null; }
   }
   function rgbCss(c) { return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; }
@@ -367,16 +369,32 @@
   // On roomy screens it follows what is actually next to the strip: the top edge in portrait, the right
   // edge in landscape, with the vignette (and on the dashboard, the dim layer) mixed in, so there's no seam.
   var photoImg = null, photoEdges = null;
+  // Home-screen app on a roomy screen: iOS keeps the status bar strip for itself (top in portrait, a
+  // side rail in landscape) and fills it with one flat color. The photo can't be drawn there, so the
+  // strip gets the photo's color along that edge, and #mf-edge feathers the photo into that color so
+  // the strip reads as part of the picture instead of a hard-edged spacer.
+  var edge = el("div", { id: "mf-edge", "aria-hidden": "true" });
+  document.body.insertBefore(edge, focus);
+  function stripSide() {
+    if (window.innerHeight >= window.innerWidth) return "top";
+    // The status bar sits at the device's top edge, which ends up left or right after rotating.
+    var a = typeof window.orientation === "number" ? window.orientation
+      : (screen.orientation && typeof screen.orientation.angle === "number" ? (screen.orientation.angle === 270 ? -90 : screen.orientation.angle) : -90);
+    return a === 90 ? "left" : "right";
+  }
   function applyChrome() {
     if (!photoEdges) return;
     var rootBg, themeBg;
     if (isRoomy()) {
-      var landscape = window.innerWidth > window.innerHeight;
-      var c = landscape ? photoEdges.right : photoEdges.top;
+      var side = stripSide();
+      var c = photoEdges[side];
       if (document.body.classList.contains("mf-dash")) c = mixRgb(c, [12, 18, 26], 0.48);
-      c = mixRgb(c, [0, 0, 0], landscape ? 0.08 : 0.28);
+      c = mixRgb(c, [0, 0, 0], side === "top" ? 0.28 : 0.08);
       rootBg = themeBg = rgbCss(c);
+      document.body.setAttribute("data-mf-strip", side);
+      document.body.style.setProperty("--mf-strip-color", rootBg);
     } else {
+      document.body.removeAttribute("data-mf-strip");
       rootBg = rgbCss(photoEdges.right);
       themeBg = rgbCss(photoEdges.bottom);
     }

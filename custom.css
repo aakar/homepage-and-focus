@@ -24,7 +24,7 @@ body.mf-on {
   --mf-card-bg: rgba(255, 255, 255, .09);
   --mf-card-border: rgba(255, 255, 255, .14);
   /* Version shown in the bottom stamp; keep in step with VERSION in custom.js */
-  --mf-css-version: "19";
+  --mf-css-version: "20";
   /* Phones: the page starts this far above the visible area and is parked scrolled down by it, so the photo
      also runs under the status area (custom.js parks the scroll; keep TOP_OFFSET there in step). */
   --mf-top: 0px;
@@ -460,7 +460,7 @@ body.mf-dash .resource-usage { background: rgba(255,255,255,.2) !important; }
    - the parked scroll pushed fixed controls around and left a stale offset after rotating;
    - the dashboard scrolled inside a frame that was narrower and shorter than the screen.
    So here nothing scrolls except one full-screen dashboard scroller, and the photo layers are fixed. */
-@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
+@media (min-width: 600px) and (min-height: 600px) and (any-pointer: coarse) {
   body.mf-on { --mf-top: 0px; }
   html { height: 100%; overflow: hidden; overscroll-behavior: none; transition: background-color 400ms ease; }
   body.mf-on { height: 100%; overflow: hidden; }
@@ -493,7 +493,28 @@ body.mf-dash .resource-usage { background: rgba(255,255,255,.2) !important; }
 
   /* Foldable portrait is "phone-width" for the layout rules above, but the quote can use the room */
   #mf-quote-text { font-size: clamp(16px, 2.4vw, 19px); }
+
+  /* Home-screen app: iOS fills the status bar strip with one flat color (custom.js sets it to the photo's
+     color along that edge). Feather the photo into that same color so the strip has no hard seam. */
+  body.mf-app[data-mf-strip] #mf-edge {
+    display: block; position: fixed; z-index: 1; pointer-events: none;
+    --mf-edge-size: 72px;
+    transition: background 400ms ease;
+  }
+  body.mf-app[data-mf-strip="top"] #mf-edge {
+    left: 0; right: 0; top: 0; height: var(--mf-edge-size);
+    background: linear-gradient(to bottom, var(--mf-strip-color), transparent);
+  }
+  body.mf-app[data-mf-strip="right"] #mf-edge {
+    top: 0; bottom: 0; right: 0; width: var(--mf-edge-size);
+    background: linear-gradient(to left, var(--mf-strip-color), transparent);
+  }
+  body.mf-app[data-mf-strip="left"] #mf-edge {
+    top: 0; bottom: 0; left: 0; width: var(--mf-edge-size);
+    background: linear-gradient(to right, var(--mf-strip-color), transparent);
+  }
 }
+#mf-edge { display: none; }
 
 /* Very short viewports (landscape phones, or tall chrome eating the height) */
 @media (max-width: 720px) and (max-height: 600px) {
